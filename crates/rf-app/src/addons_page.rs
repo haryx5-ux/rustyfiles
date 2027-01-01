@@ -998,8 +998,7 @@ fn remove(id: String, cx: &mut App) {
         .as_ref()
         .and_then(|m| m.as_ref().ok())
         .and_then(|m| m.addons.iter().find(|a| a.id == id))
-        .and_then(|a| a.uninstall.clone())
-        .filter(|a| a.starts_with("--") && !a.contains(char::is_whitespace));
+        .and_then(|a| a.undo_argument(&addons::installed(&id)?.version));
     let task = cx.background_spawn({
         let id = id.clone();
         async move {
