@@ -472,7 +472,8 @@ fn with_image_crate_frames(
     // DirectLook decodes JPEGs and PNGs here, bypassing the pane's colour transform (#2171).
     let managed = manage_colour && format == image::ImageFormat::Jpeg && dec.color_type() == image::ColorType::Rgb8;
     let managed_png16 = manage_colour && format == image::ImageFormat::Png && dec.color_type() == image::ColorType::Rgb16;
-    let profile = if managed || managed_png16 { dec.icc_profile().ok().flatten() } else { None };
+    let managed_png8 = manage_colour && format == image::ImageFormat::Png && matches!(dec.color_type(), image::ColorType::Rgb8 | image::ColorType::Rgba8);
+    let profile = if managed || managed_png16 || managed_png8 { dec.icc_profile().ok().flatten() } else { None };
     // (`from_decoder` sets the whole picture's memory aside from the header's numbers and asks no limit, which only
     // `ImageReader::decode` does: a 54-byte BMP could ask for terabytes, and the program ended; reported privately)
     decode_limits().reserve(dec.total_bytes())?;
@@ -490,6 +491,15 @@ fn with_image_crate_frames(
     let mut fitted = resize(whole, max_side);
     if managed && adobe && profile.is_none() {
         adobe_to_srgb(&mut fitted);
+    } else if managed_png8 && let Some(profile) = profile.as_deref().filter(|p| !crate::pane_picture::is_windows_srgb_profile(p)) {
+        // (the transform takes no alpha: each pixel keeps its own)
+        let (w, h) = fitted.dimensions();
+        let rgb: Vec<u8> = fitted.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        if let Some(pixels) = crate::pane_picture::profile_to_srgb(profile, w, h, &rgb, 8) {
+            for (to, from) in fitted.pixels_mut().zip(pixels.chunks_exact(4)) {
+                to.0[..3].copy_from_slice(&from[..3]);
+            }
+        }
     } else if managed && let Some(profile) = profile.filter(|p| p.get(16..20) == Some(b"RGB ")) {
         // Only transform the fitted pixels. A broken profile still leaves a usable picture.
         let (w, h) = fitted.dimensions();
@@ -1915,6 +1925,28 @@ mod tests {
         assert!(embedded.frames[0].0.data[2].abs_diff(188) <= 2);
         let unconverted = raw_embedded_jpeg(&bytes, 8, 6, false).unwrap();
         assert!(unconverted.frames[0].0.data[2].abs_diff(128) <= 1);
+    }
+
+    /// Issue 2171: an 8-bit PNG's profile was passed over; its transparency stays as it is.
+    #[test]
+    fn directlook_converts_8_bit_pngs_and_keeps_their_alpha() {
+        use image::ImageEncoder;
+        let source = png::Decoder::new(Cursor::new(include_bytes!("../../tests/data/linear16.png"))).read_info().unwrap();
+        let profile = source.info().icc_profile.as_ref().unwrap().to_vec();
+        for (format, pixel) in [(image::ExtendedColorType::Rgb8, &[128u8, 128, 128][..]), (image::ExtendedColorType::Rgba8, &[128, 128, 128, 90][..])] {
+            let encode = |tagged: bool| {
+                let mut bytes = Vec::new();
+                let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+                if tagged {
+                    encoder.set_icc_profile(profile.clone()).unwrap();
+                }
+                encoder.write_image(&pixel.repeat(16 * 8), 16, 8, format).unwrap();
+                with_image_crate(&bytes, 16).unwrap().frames[0].0.data.clone()
+            };
+            let (tagged, plain) = (encode(true), encode(false));
+            assert_ne!(tagged[..3], plain[..3]);
+            assert!(tagged.chunks_exact(4).zip(plain.chunks_exact(4)).all(|(t, p)| t[3] == p[3] && t[..3] == tagged[..3]));
+        }
     }
 
     #[test]
