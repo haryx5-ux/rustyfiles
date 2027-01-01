@@ -2102,6 +2102,8 @@ pub mod fileinfo {
             accessed_ms: ms(meta.accessed()),
             // (Properties reads the program from here, as on Windows; a folder has none)
             opens_with: if is_dir { None } else { opens_with(path) },
+            // (the boxes of Properties' Attributes: Read-only from the permissions, Hidden from a dot in the name)
+            attrs: crate::fileattrs::of(path, &meta),
             ..Default::default()
         })
     }
@@ -2126,8 +2128,9 @@ pub mod fileinfo {
     pub fn mark_downloaded(_path: &Path, _from: &str) -> std::io::Result<()> { Ok(()) }
     pub fn unblock(_path: &Path) -> std::io::Result<()> { Ok(()) }
     pub fn set_flags(_path: &Path, _readonly: Option<bool>, _hidden: Option<bool>) -> std::io::Result<()> { Ok(()) }
-    pub fn set_attrs(_path: &Path, _set: u32, _clear: u32) -> std::io::Result<()> { Ok(()) }
-    pub fn set_attrs_tree(_dir: &Path, _set: u32, _clear: u32, _cancel: &dyn Fn() -> bool) -> std::io::Result<usize> { Ok(0) }
+    /// Read-only is the write permission of a file; Hidden, System and Archive cannot be kept here (see `fileattrs`).
+    pub fn set_attrs(path: &Path, set: u32, clear: u32) -> std::io::Result<()> { crate::fileattrs::set(path, set, clear) }
+    pub fn set_attrs_tree(dir: &Path, set: u32, clear: u32, cancel: &dyn Fn() -> bool) -> std::io::Result<usize> { crate::fileattrs::set_tree(dir, set, clear, cancel) }
     pub fn set_compressed(_path: &Path, _on: bool) -> std::io::Result<()> { Ok(()) }
     pub fn set_encrypted(_path: &Path, _on: bool) -> std::io::Result<()> { Ok(()) }
     pub fn volume_caps(_path: &Path) -> (bool, bool) { (false, false) }
