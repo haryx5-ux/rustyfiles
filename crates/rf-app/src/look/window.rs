@@ -254,7 +254,7 @@ pub(crate) fn prepare_viewer(path: &std::path::Path, cx: &mut App) -> (Box<dyn V
 pub(crate) fn open_as_usual(p: PathBuf) {
     rf_win::sta::run(move |_| {
         crate::open_rules_page::follow_file();
-        if let Err(e) = rf_win::openrules::open(&p) {
+        if let Err(e) = rf_win::openrules::open_and_note(&p) {
             log::warn!("look open: {e:#}");
         }
     });

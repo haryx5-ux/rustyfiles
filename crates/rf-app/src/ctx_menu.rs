@@ -3572,8 +3572,9 @@ fn open_with_row(app: &rf_win::openwith::App, ext: String, items: Vec<PathBuf>, 
         // an item inside an archive is extracted first (issue 2995)
         crate::archive_view::with_real_items(cx, items, move |real| {
             rf_win::sta::run(move |_| {
-                if let Err(e) = rf_win::openwith::invoke(&ext, &id, &real) {
-                    log::warn!("open with {id:?}: {e:#}");
+                match rf_win::openwith::invoke(&ext, &id, &real) {
+                    Ok(()) => real.iter().for_each(|f| rf_win::openrules::note_opened(f)),
+                    Err(e) => log::warn!("open with {id:?}: {e:#}"),
                 }
             });
             Ok(())

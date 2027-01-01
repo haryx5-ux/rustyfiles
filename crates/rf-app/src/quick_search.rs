@@ -2184,7 +2184,7 @@ impl QuickSearch {
             (Target::Path { path, dir: false }, How::Open) => {
                 let p = path.clone();
                 launch(move || {
-                    if let Err(e) = rf_win::openrules::open(&p) {
+                    if let Err(e) = rf_win::openrules::open_and_note(&p) {
                         log::warn!("quick search: open {}: {e:#}", p.display());
                     }
                 });

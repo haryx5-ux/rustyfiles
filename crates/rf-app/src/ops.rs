@@ -2758,6 +2758,7 @@ impl FolderView {
                         failed = Some(format!("{e:#}"));
                         break;
                     }
+                    rf_win::openrules::note_opened(f);
                 }
                 let _ = tx.send(failed);
             });

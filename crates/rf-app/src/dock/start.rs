@@ -1257,7 +1257,7 @@ impl StartView {
         Self::let_it_come_forward();
         std::thread::spawn(move || {
             // (the path is not logged: it can be a document from the user's recent files)
-            super::panel_parts::open_now("start: a file or folder could not be opened", move || rf_win::openrules::open(&path));
+            super::panel_parts::open_now("start: a file or folder could not be opened", move || rf_win::openrules::open_and_note(&path));
         });
     }
 

@@ -5306,6 +5306,17 @@ pub mod openrules {
     pub fn open_in_order(path: &Path, _key: rf_core::sort::SortKey, _ascending: bool) -> anyhow::Result<Opened> {
         open(path)
     }
+    /// [`open`], for a file opened outside a folder's list (quick search, DirectLook): it goes to the recent items, a program does not.
+    pub fn open_and_note(path: &Path) -> anyhow::Result<Opened> {
+        let opened = open(path)?;
+        let program = starts_directly(path) || rf_core::openrules::ext_of(path).is_some_and(|ext| rf_core::openrules::runs_by_itself(&ext));
+        if !program && !path.starts_with(std::env::temp_dir()) {
+            crate::recent::note(path);
+        }
+        Ok(opened)
+    }
+    /// Nothing to do here: "Open with" already records the file on Linux ([`open_in`], `openwith::invoke`).
+    pub fn note_opened(_path: &Path) {}
     /// Starts `program` with the file as its argument, in the file's folder (what "Open with" does for a program the user chose).
     /// The file goes over as one argument of its own, not through a quoted command line: a name may hold a quote.
     pub fn open_in(program: &str, file: &Path) -> anyhow::Result<()> {
