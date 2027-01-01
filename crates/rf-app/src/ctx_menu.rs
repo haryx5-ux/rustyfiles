@@ -2739,14 +2739,25 @@ fn create_shortcuts(items: Vec<PathBuf>, cx: &mut App) {
             made.extend(more);
             failed = failed.or(e);
         }
+        // (a folder of the Store's apps takes none from an administrator either: the desktop is offered, as Explorer does)
+        let left: Vec<PathBuf> = if failed.is_some() { refused.into_iter().filter(|(l, _)| !made.contains(l)).map(|(_, t)| t).collect() } else { Vec::new() };
         // (Ctrl+Z takes them away, and does not undo the operation before them: see `paste_shortcuts`)
         if !made.is_empty() {
             crate::undo::push(crate::undo::UndoOp::CreatedAll { paths: made });
         }
-        let _ = tx.send(failed);
+        let _ = tx.send((failed, left));
     });
     cx.spawn(async move |cx| {
-        if let Ok(Some(e)) = rx.await {
+        let Ok((Some(e), left)) = rx.await else { return };
+        let desktop = if left.is_empty() { None } else { rf_win::desktop::items::user_desktop_dir() };
+        let Some(desktop) = desktop else { return crate::ops::tell_new_item_failed(e, cx) };
+        log::warn!("shortcut refused, the desktop is offered: {e:#}");
+        let text = t!("Bu klasörde kısayol oluşturulamıyor. Masaüstünde oluşturulsun mu?").to_string();
+        let answer = cx.update(|cx| cx.active_window().and_then(|w| w.update(cx, |_, window, cx| crate::prompt::ask(t!("Kısayol oluştur"), text, window, cx)).ok()));
+        let Some(answer) = answer else { return };
+        if answer.await == Ok(true)
+            && let Err(e) = cx.background_spawn(async move { crate::ops::make_shortcuts(&left, &desktop) }).await
+        {
             crate::ops::tell_new_item_failed(e, cx);
         }
     })
